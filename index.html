@@ -1,0 +1,1443 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Soudní případ – práce s textem</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #14213a;
+      --ink-2: #3a4863;
+      --muted: #6b7790;
+      --paper: #eef1f7;
+      --card: #ffffff;
+      --line: #dde3ef;
+      --accent: #3550d6;
+      --accent-dark: #2640b8;
+      --accent-soft: #e9edff;
+      --ok: #1f9d63;
+      --ok-soft: #e8f7ef;
+      --bad: #c2444a;
+      --bad-soft: #fdecee;
+      --shadow-s: 0 1px 2px rgba(20, 33, 58, .05), 0 2px 8px rgba(20, 33, 58, .04);
+      --shadow-m: 0 2px 4px rgba(20, 33, 58, .05), 0 10px 28px rgba(20, 33, 58, .09);
+      --ease: cubic-bezier(.22, .8, .24, 1);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 96px;
+      scroll-padding-bottom: 40px;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: "Manrope", "Segoe UI", system-ui, Arial, sans-serif;
+      color: var(--ink);
+      background:
+        radial-gradient(60rem 30rem at 100% -10%, rgba(53, 80, 214, .10), transparent 60%),
+        radial-gradient(50rem 28rem at -10% 110%, rgba(31, 157, 99, .07), transparent 60%),
+        var(--paper);
+      background-attachment: fixed;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button { font-family: inherit; }
+
+    /* ---------- Horní lišta s kroky ---------- */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(238, 241, 247, .82);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-bottom: 1px solid rgba(221, 227, 239, .9);
+    }
+
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 14px clamp(16px, 4vw, 40px);
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .brand {
+      font-family: "Fraunces", Georgia, serif;
+      font-weight: 700;
+      font-size: 17px;
+      letter-spacing: -.01em;
+      white-space: nowrap;
+    }
+
+    .steps {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .step {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 6px 4px 10px;
+      border: 0;
+      background: none;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 700;
+      text-align: left;
+      cursor: pointer;
+      transition: color .3s var(--ease);
+    }
+
+    .step::before {
+      content: "";
+      position: absolute;
+      left: 0; right: 0; bottom: 0;
+      height: 4px;
+      border-radius: 4px;
+      background: var(--line);
+      transition: background .4s var(--ease);
+    }
+
+    .step::after {
+      content: "";
+      position: absolute;
+      left: 0; bottom: 0;
+      height: 4px;
+      width: 100%;
+      border-radius: 4px;
+      background: var(--accent);
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform .5s var(--ease);
+    }
+
+    .step .dot {
+      width: 24px; height: 24px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--line);
+      color: var(--ink-2);
+      font-size: 12px;
+      font-weight: 800;
+      transition: background .3s var(--ease), color .3s var(--ease), transform .3s var(--ease);
+    }
+
+    .step .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .step.done::after { transform: scaleX(1); background: var(--ok); }
+    .step.done .dot { background: var(--ok); color: #fff; }
+    .step.active { color: var(--ink); }
+    .step.active::after { transform: scaleX(1); }
+    .step.active .dot { background: var(--accent); color: #fff; transform: scale(1.1); }
+    .step:hover { color: var(--ink); }
+    .step:focus-visible { outline: 3px solid rgba(53, 80, 214, .3); outline-offset: 2px; border-radius: 8px; }
+
+    /* ---------- Slide ---------- */
+    .stage {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: clamp(22px, 4vw, 48px) clamp(16px, 4vw, 40px) 80px;
+    }
+
+    .slide { display: block; }
+    .slide[hidden] { display: none; }
+
+    .slide.enter { animation: slideIn .55s var(--ease) both; }
+    .slide.leave { animation: slideOut .22s ease-in both; pointer-events: none; }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(22px); }
+      to   { opacity: 1; transform: none; }
+    }
+    @keyframes slideOut {
+      to { opacity: 0; transform: translateY(-10px); }
+    }
+
+    .slide-head { margin-bottom: clamp(16px, 2.4vw, 28px); }
+
+    .kicker {
+      margin: 0 0 8px;
+      display: inline-block;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: .02em;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-family: "Fraunces", Georgia, serif;
+      font-weight: 700;
+      font-size: clamp(30px, 4vw, 50px);
+      line-height: 1.08;
+      letter-spacing: -.02em;
+      text-wrap: balance;
+    }
+
+    .instructions {
+      margin: 0;
+      max-width: 62ch;
+      color: var(--ink-2);
+      font-size: clamp(16px, 1.4vw, 19px);
+      line-height: 1.5;
+    }
+    .instructions strong { color: var(--ink); }
+
+    /* ---------- Karty – úkol s tvrzeními ---------- */
+    .tasks { display: grid; gap: 14px; }
+
+    .task {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--card);
+      box-shadow: var(--shadow-s);
+      transition: border-color .3s var(--ease), box-shadow .3s var(--ease), background .3s var(--ease);
+    }
+
+    .task.answered { border-color: #c4cdf4; box-shadow: var(--shadow-m); }
+
+    .number {
+      width: 40px; height: 40px;
+      display: grid;
+      place-items: center;
+      border-radius: 12px;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      font-family: "Fraunces", Georgia, serif;
+      font-size: 20px;
+      font-weight: 700;
+      transition: background .3s var(--ease), color .3s var(--ease);
+    }
+    .task.answered .number { background: var(--accent); color: #fff; }
+
+    .task p { margin: 0; font-size: clamp(16px, 1.3vw, 18px); line-height: 1.45; font-weight: 600; }
+
+    .answers {
+      display: inline-flex;
+      padding: 4px;
+      gap: 4px;
+      border-radius: 12px;
+      background: var(--paper);
+    }
+
+    .answer {
+      min-height: 42px;
+      padding: 0 16px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--ink-2);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background .25s var(--ease), color .25s var(--ease), box-shadow .25s var(--ease), transform .15s var(--ease);
+    }
+    .answer:hover { background: #fff; color: var(--ink); }
+    .answer:active { transform: scale(.96); }
+    .answer:focus-visible { outline: 3px solid rgba(53, 80, 214, .3); outline-offset: 1px; }
+    .answer.selected { background: var(--accent); color: #fff; box-shadow: 0 4px 12px rgba(53, 80, 214, .35); }
+
+    /* ---------- Chronologie ---------- */
+    .timeline { display: grid; gap: 10px; counter-reset: none; }
+
+    .timeline-card {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--card);
+      box-shadow: var(--shadow-s);
+      cursor: grab;
+      user-select: none;
+      transition: border-color .3s var(--ease), background .3s var(--ease), box-shadow .3s var(--ease), opacity .2s;
+    }
+    .timeline-card:hover { box-shadow: var(--shadow-m); }
+    .timeline-card:active { cursor: grabbing; }
+
+    .timeline-card p { margin: 0; font-size: clamp(15px, 1.25vw, 18px); line-height: 1.4; font-weight: 600; }
+
+    .timeline-card .number { background: var(--ink); color: #fff; }
+
+    .timeline-card.dragging { opacity: .55; border-style: dashed; border-color: var(--accent); background: var(--accent-soft); }
+    .timeline-card.drag-over { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(53, 80, 214, .14); }
+    .timeline-card.correct { border-color: var(--ok); background: var(--ok-soft); }
+    .timeline-card.correct .number { background: var(--ok); }
+    .timeline-card.incorrect { border-color: var(--bad); background: var(--bad-soft); }
+    .timeline-card.incorrect .number { background: var(--bad); }
+
+    .card-tools { display: flex; gap: 6px; }
+
+    .move-button {
+      width: 38px; height: 38px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      color: var(--ink-2);
+      font-size: 14px;
+      cursor: pointer;
+      transition: background .2s var(--ease), border-color .2s var(--ease), transform .15s var(--ease);
+    }
+    .move-button:hover:not(:disabled) { background: var(--accent-soft); border-color: #bcc7f5; color: var(--accent-dark); }
+    .move-button:active:not(:disabled) { transform: scale(.92); }
+    .move-button:disabled { opacity: .3; cursor: not-allowed; }
+    .move-button:focus-visible { outline: 3px solid rgba(53, 80, 214, .3); outline-offset: 1px; }
+
+    /* ---------- Okolnosti – třídění přetažením ---------- */
+    .sorter {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-height: clamp(560px, 82vh, 780px);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      overflow: hidden;
+      box-shadow: var(--shadow-m);
+      user-select: none;
+      touch-action: pan-y;
+      transition: min-height .5s var(--ease);
+    }
+
+    .sorter-half {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      padding: 58px 14px 270px;
+      cursor: pointer;
+      transition: background .35s var(--ease), padding .5s var(--ease);
+    }
+    .sorter.finished .sorter-half { padding-bottom: 150px; }
+    .half-p { background: #dff0d8; }
+    .half-z { background: #fbe0d2; }
+    .half-p.hot { background: #c9e8bb; }
+    .half-z.hot { background: #f8cfb8; }
+    .sorter-half:focus-visible { outline: 4px solid rgba(53, 80, 214, .4); outline-offset: -4px; }
+
+    .half-label {
+      display: flex;
+      align-items: baseline;
+      justify-content: center;
+      gap: 10px;
+      pointer-events: none;
+      transition: transform .35s var(--ease);
+    }
+    .half-label b {
+      font-family: "Fraunces", Georgia, serif;
+      font-size: clamp(40px, 5vw, 64px);
+      line-height: 1;
+      font-weight: 700;
+      opacity: .55;
+    }
+    .half-label span { font-size: clamp(16px, 1.8vw, 24px); font-weight: 800; letter-spacing: -.01em; }
+    .half-p .half-label { color: #2f6b1f; }
+    .half-z .half-label { color: #a2431a; }
+    .sorter-half.hot .half-label { transform: scale(1.08); }
+
+    .placed {
+      width: 100%;
+      max-width: 440px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .placed-card {
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: #fff;
+      box-shadow: var(--shadow-s);
+      border-left: 5px solid var(--ok);
+      transform-origin: top left;
+      cursor: default;
+    }
+    .half-z .placed-card { border-left-color: #e0793f; }
+    .placed-card strong { display: block; margin-bottom: 2px; color: var(--accent-dark); font-size: 13px; font-weight: 800; }
+    .placed-card span { display: block; font-size: 14px; line-height: 1.35; font-weight: 600; color: var(--ink-2); }
+
+    .sorter-count {
+      position: absolute;
+      top: 14px; left: 50%;
+      z-index: 3;
+      transform: translateX(-50%);
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, .92);
+      box-shadow: var(--shadow-s);
+      font-size: 14px;
+      font-weight: 800;
+      color: var(--ink-2);
+    }
+
+    .s-card {
+      --x: 0px; --y: 0px; --r: 0deg;
+      position: absolute;
+      z-index: 2;
+      bottom: 26px; left: 50%;
+      width: min(380px, 80%);
+      padding: 20px 22px;
+      border-radius: 18px;
+      background: #fff;
+      box-shadow: 0 4px 8px rgba(20, 33, 58, .08), 0 18px 44px rgba(20, 33, 58, .22);
+      transform: translateX(-50%) translate(var(--x), var(--y)) rotate(var(--r));
+      cursor: grab;
+      touch-action: none;
+      transition: transform .45s var(--ease), opacity .3s ease;
+      animation: cardIn .5s var(--ease) both;
+    }
+    .s-card.dragging { cursor: grabbing; transition: none; box-shadow: 0 8px 14px rgba(20, 33, 58, .1), 0 28px 60px rgba(20, 33, 58, .3); }
+    .s-card strong { display: block; margin-bottom: 8px; color: var(--accent-dark); font-size: 15px; font-weight: 800; }
+    .s-card span { display: block; font-size: clamp(17px, 1.6vw, 20px); line-height: 1.4; font-weight: 600; }
+    .s-card:focus-visible { outline: 4px solid rgba(53, 80, 214, .35); outline-offset: 3px; }
+
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateX(-50%) translateY(26px) scale(.92); }
+      to   { opacity: 1; transform: translateX(-50%) translate(var(--x), var(--y)) rotate(var(--r)); }
+    }
+
+    .sorter-done {
+      position: absolute;
+      z-index: 4;
+      bottom: 24px; left: 50%;
+      transform: translateX(-50%);
+      width: min(360px, 86%);
+      display: grid;
+      justify-items: center;
+      gap: 6px;
+      padding: 18px 20px;
+      border-radius: 18px;
+      background: #fff;
+      box-shadow: var(--shadow-m);
+      text-align: center;
+      animation: doneIn .5s var(--ease) both;
+    }
+    .sorter-done[hidden] { display: none; }
+    .sorter-done h2 { margin: 0; font-family: "Fraunces", Georgia, serif; font-size: 26px; }
+    .sorter-done p { margin: 0 0 6px; color: var(--ink-2); font-size: 15px; }
+    .sorter-done button {
+      min-height: 42px; padding: 0 20px;
+      border: 1px solid var(--line); border-radius: 12px;
+      background: #fff; color: var(--ink);
+      font-family: inherit; font-size: 14.5px; font-weight: 700; cursor: pointer;
+      transition: background .25s var(--ease), transform .15s var(--ease);
+    }
+    .sorter-done button:hover { background: var(--paper); }
+    .sorter-done button:active { transform: scale(.97); }
+    @keyframes doneIn { from { opacity: 0; transform: translateX(-50%) translateY(14px); } to { opacity: 1; transform: translateX(-50%); } }
+
+    /* ---------- Otevřené odpovědi ---------- */
+    .open-answers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(14px, 2vw, 22px); }
+
+    .open-answer {
+      display: flex;
+      flex-direction: column;
+      padding: clamp(16px, 2vw, 22px);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: var(--card);
+      box-shadow: var(--shadow-s);
+      transition: box-shadow .3s var(--ease), border-color .3s var(--ease);
+    }
+    .open-answer:focus-within { box-shadow: var(--shadow-m); border-color: #c4cdf4; }
+    .open-answer h2 { margin: 0 0 8px; color: var(--accent-dark); font-size: 15px; font-weight: 800; }
+    .open-answer p { margin: 0 0 14px; font-size: 15.5px; line-height: 1.55; color: var(--ink-2); }
+
+    .open-answer textarea {
+      flex: 1;
+      min-height: 130px;
+      resize: vertical;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--paper);
+      color: var(--ink);
+      padding: 12px 14px;
+      font-family: inherit;
+      font-size: 15px;
+      line-height: 1.5;
+      transition: border-color .25s var(--ease), background .25s var(--ease), box-shadow .25s var(--ease);
+    }
+    .open-answer textarea:focus { outline: none; border-color: var(--accent); background: #fff; box-shadow: 0 0 0 4px rgba(53, 80, 214, .12); }
+
+
+    /* ---------- Tlačítko Další strana ---------- */
+    .next-btn {
+      flex: none;
+      min-height: 46px;
+      padding: 0 22px;
+      border: 0;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #fff;
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(53, 80, 214, .32);
+      transition: background .25s var(--ease), transform .15s var(--ease), box-shadow .25s var(--ease), opacity .25s;
+    }
+    .next-btn:hover:not(:disabled) { background: var(--accent-dark); box-shadow: 0 6px 18px rgba(53, 80, 214, .4); }
+    .next-btn:active:not(:disabled) { transform: scale(.97); }
+    .next-btn:focus-visible { outline: 3px solid rgba(53, 80, 214, .35); outline-offset: 3px; }
+    .next-btn:disabled { opacity: .4; cursor: not-allowed; box-shadow: none; }
+
+    /* ---------- Kontrola odpovědí ---------- */
+    .next-btn[data-mode="next"] { background: var(--ok); box-shadow: 0 4px 14px rgba(31, 157, 99, .35); }
+    .next-btn[data-mode="next"]:hover:not(:disabled) { background: #178253; }
+    .next-btn[data-mode="next"]:disabled { opacity: 1; cursor: default; }
+    .next-btn[data-mode="retry"] { background: var(--bad); box-shadow: 0 4px 14px rgba(194, 68, 74, .35); }
+    .next-btn[data-mode="retry"]:hover:not(:disabled) { background: #a63a40; }
+
+    .task.correct { border-color: var(--ok); background: var(--ok-soft); }
+    .task.incorrect { border-color: var(--bad); background: var(--bad-soft); }
+    .task.correct .number { background: var(--ok); color: #fff; }
+    .task.incorrect .number { background: var(--bad); color: #fff; }
+    .task.correct .answer.selected { background: var(--ok); box-shadow: 0 4px 12px rgba(31, 157, 99, .35); }
+    .task.incorrect .answer.selected { background: var(--bad); box-shadow: 0 4px 12px rgba(194, 68, 74, .35); }
+    .placed-card.ok, .half-z .placed-card.ok { border-left-color: var(--ok); background: var(--ok-soft); }
+    .placed-card.bad, .half-z .placed-card.bad { border-left-color: var(--bad); background: var(--bad-soft); }
+    .open-answer textarea.invalid { border-color: var(--bad); background: var(--bad-soft); }
+
+    /* ---------- Responzivita ---------- */
+    button, .answer, .move-button, .sorter-half { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+
+    @media (max-width: 900px) {
+      .brand { display: none; }
+    }
+
+    @media (max-width: 760px) {
+      .open-answers { grid-template-columns: 1fr; }
+      .step .label { display: none; }
+      .step { justify-content: center; }
+    }
+
+    /* ===== Mobil: vše se vejde na displej, vynechány nadpisy ===== */
+    @media (max-width: 640px) {
+      html { scroll-padding-top: 64px; scroll-padding-bottom: 16px; }
+      body { background-attachment: scroll; min-height: 100dvh; }
+      .hide-sm { display: none; }
+
+      /* horní lišta */
+      .topbar-inner {
+        padding: 8px max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left));
+        padding-top: calc(8px + env(safe-area-inset-top));
+        gap: 10px;
+      }
+      .steps { gap: 6px; }
+      .step { padding: 2px 0 8px; }
+      .step .dot { width: 26px; height: 26px; }
+      .next-btn { min-height: 38px; padding: 0 14px; font-size: 14px; border-radius: 10px; }
+
+      /* hlavička slidu: pryč kicker a h1, zůstává jen krátké zadání */
+      .stage {
+        padding: 10px max(12px, env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      }
+      .kicker, .slide-head h1 { display: none; }
+      .slide-head { margin-bottom: 10px; }
+      .instructions { max-width: none; font-size: 14px; line-height: 1.4; }
+
+      /* úkol 1 – chronologie */
+      .timeline { gap: 6px; }
+      .timeline-card {
+        grid-template-columns: 30px minmax(0, 1fr) auto;
+        gap: 10px;
+        padding: 8px 10px;
+        border-radius: 12px;
+        cursor: default;
+      }
+      .timeline-card p { font-size: 14px; line-height: 1.35; }
+      .number { width: 30px; height: 30px; border-radius: 9px; font-size: 16px; }
+      .card-tools { flex-direction: row; gap: 4px; }
+      .move-button { width: 38px; height: 38px; border-radius: 9px; }
+
+      /* úkol 2 – tvrzení */
+      .tasks { gap: 8px; }
+      .task {
+        grid-template-columns: 30px minmax(0, 1fr);
+        gap: 8px 10px;
+        padding: 10px 12px;
+        border-radius: 12px;
+        align-items: start;
+      }
+      .task p { font-size: 14.5px; line-height: 1.35; }
+      .task .answers { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; padding: 3px; }
+      .answer { min-height: 38px; padding: 0 8px; font-size: 13.5px; white-space: normal; line-height: 1.15; }
+
+      /* úkol 3 – třídění: celá plocha pod zadáním */
+      .sorter {
+        min-height: 0;
+        height: calc(100dvh - 165px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+        min-height: 420px;
+        grid-template-rows: 100%;
+        border-radius: 18px;
+      }
+      .sorter-half {
+        gap: 8px;
+        padding: 44px 6px 190px;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      .sorter.finished .sorter-half { padding-bottom: 130px; }
+      .half-label { flex-direction: column; align-items: center; gap: 0; }
+      .half-label b { font-size: 34px; }
+      .half-label span { font-size: 14px; }
+      .placed { gap: 6px; }
+      .placed-card { padding: 6px 8px; border-radius: 10px; border-left-width: 4px; }
+      .placed-card strong { font-size: 10.5px; margin-bottom: 1px; }
+      .placed-card span { font-size: 11.5px; line-height: 1.3; }
+      .sorter-count { top: 10px; padding: 4px 12px; font-size: 13px; }
+      .s-card {
+        bottom: 12px;
+        width: calc(100% - 24px);
+        max-width: 420px;
+        padding: 14px 16px;
+        border-radius: 16px;
+      }
+      .s-card strong { font-size: 13px; margin-bottom: 4px; }
+      .s-card span { font-size: 16px; line-height: 1.35; }
+      .sorter-done { bottom: 12px; width: calc(100% - 24px); padding: 12px 14px; gap: 4px; }
+      .sorter-done h2 { font-size: 20px; }
+      .sorter-done p { font-size: 13.5px; margin-bottom: 4px; }
+
+      /* úkol 4 – otevřené odpovědi */
+      .open-answers { gap: 10px; }
+      .open-answer { padding: 12px; border-radius: 14px; }
+      .open-answer h2 { font-size: 13px; margin-bottom: 4px; }
+      .open-answer p { font-size: 13.5px; line-height: 1.45; margin-bottom: 8px; }
+      .open-answer textarea { min-height: 84px; padding: 10px 12px; font-size: 16px; border-radius: 10px; } /* 16px = iOS nezoomuje */
+    }
+
+    /* velmi úzké telefony */
+    @media (max-width: 360px) {
+      .task p, .timeline-card p { font-size: 13.5px; }
+      .placed-card span { font-size: 11px; }
+      .s-card span { font-size: 15px; }
+    }
+
+    /* telefon naležato: málo výšky, zadání pryč */
+    @media (max-height: 520px) and (orientation: landscape) {
+      .kicker, .slide-head h1, .instructions { display: none; }
+      .slide-head { margin: 0; }
+      .sorter { height: calc(100dvh - 90px); min-height: 300px; }
+      .sorter-half { padding-bottom: 120px; }
+      .s-card { padding: 10px 14px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+    }
+
+    /* =====================================================
+       Mentimeter-style DARK theme (override layer)
+       ===================================================== */
+    :root {
+      --ink: #f4f5fb;
+      --ink-2: #b4b8cc;
+      --muted: #7d8299;
+      --paper: #0d0e16;
+      --card: #181a26;
+      --line: #2a2d3f;
+      --accent: #5b7cff;
+      --accent-dark: #a9b8ff;
+      --accent-soft: rgba(91, 124, 255, .16);
+      --ok: #2fd596;
+      --ok-soft: rgba(47, 213, 150, .13);
+      --bad: #ff6578;
+      --bad-soft: rgba(255, 101, 120, .13);
+      --pink: #ff5fa2;
+      --yellow: #ffc83d;
+      --shadow-s: 0 1px 2px rgba(0, 0, 0, .35), 0 4px 14px rgba(0, 0, 0, .25);
+      --shadow-m: 0 2px 4px rgba(0, 0, 0, .4), 0 14px 36px rgba(0, 0, 0, .45);
+      --radius: 20px;
+      color-scheme: dark;
+    }
+    body {
+      background:
+        radial-gradient(52rem 30rem at 100% -10%, rgba(91, 124, 255, .22), transparent 60%),
+        radial-gradient(44rem 28rem at -10% 110%, rgba(255, 95, 162, .13), transparent 60%),
+        radial-gradient(30rem 20rem at 50% 50%, rgba(47, 213, 150, .04), transparent 70%),
+        var(--paper);
+      background-attachment: fixed;
+    }
+    h1, .brand, .number, .sorter-done h2 {
+      font-family: "Manrope", "Segoe UI", system-ui, sans-serif;
+      font-weight: 800;
+      letter-spacing: -.03em;
+    }
+    h1 { background: linear-gradient(180deg, #fff 30%, #b9c3ff); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand::before {
+      content: ""; width: 14px; height: 14px; border-radius: 4px;
+      background: linear-gradient(135deg, var(--accent), var(--pink));
+      box-shadow: 0 0 14px rgba(91, 124, 255, .7);
+    }
+
+    .topbar { background: rgba(13, 14, 22, .78); border-bottom: 1px solid var(--line); }
+    .step .dot { background: #262a3d; color: var(--ink-2); }
+    .step::before { background: #262a3d; }
+    .step:hover { color: var(--ink); }
+    .step.active .dot { box-shadow: 0 0 0 4px rgba(91, 124, 255, .25); }
+    .step.active::after { background: linear-gradient(90deg, var(--accent), #8a6bff); }
+    .step.done .dot { color: #06140d; }
+
+    .kicker { border: 1px solid rgba(91, 124, 255, .35); color: #b9c4ff; }
+    .instructions strong { color: #fff; }
+
+    .task, .timeline-card, .open-answer { background: var(--card); border-color: var(--line); }
+    .task.answered { border-color: rgba(91, 124, 255, .55); }
+    .task.correct, .timeline-card.correct { border-color: var(--ok); background: var(--ok-soft); }
+    .task.incorrect, .timeline-card.incorrect { border-color: var(--bad); background: var(--bad-soft); }
+    .task.answered .number, .task.correct .number, .task.incorrect .number { color: #fff; }
+    .number { border-radius: 14px; }
+    .timeline-card .number { background: #262a3d; color: #fff; }
+    .timeline-card:hover { border-color: #3b4060; }
+    .timeline-card.dragging { background: var(--accent-soft); }
+    .timeline-card.drag-over { box-shadow: 0 0 0 4px rgba(91, 124, 255, .25); }
+
+    .answers { background: #0f1019; border: 1px solid var(--line); }
+    .answer { color: var(--ink-2); }
+    .answer:hover { background: #22263a; color: #fff; }
+    .answer.selected { background: var(--accent); color: #fff; box-shadow: 0 4px 16px rgba(91, 124, 255, .5); }
+    .task.correct .answer.selected { background: var(--ok); color: #06140d; box-shadow: 0 4px 16px rgba(47, 213, 150, .4); }
+    .task.incorrect .answer.selected { background: var(--bad); box-shadow: 0 4px 16px rgba(255, 101, 120, .4); }
+
+    .move-button { background: #202335; border-color: var(--line); color: var(--ink-2); }
+    .move-button:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
+
+    /* Třídění – Mentimeter barevné půlky */
+    .sorter { border-color: var(--line); }
+    .half-p { background: linear-gradient(180deg, rgba(47, 213, 150, .20), rgba(47, 213, 150, .07) 70%), #10161a; }
+    .half-z { background: linear-gradient(180deg, rgba(255, 95, 162, .22), rgba(255, 95, 162, .07) 70%), #1a1118; }
+    .half-p.hot { background: linear-gradient(180deg, rgba(47, 213, 150, .38), rgba(47, 213, 150, .13) 70%), #10161a; }
+    .half-z.hot { background: linear-gradient(180deg, rgba(255, 95, 162, .40), rgba(255, 95, 162, .13) 70%), #1a1118; }
+    .half-p .half-label { color: #5df0b4; }
+    .half-z .half-label { color: #ff8cc0; }
+    .sorter-count { background: rgba(24, 26, 38, .92); color: var(--ink); border: 1px solid var(--line); }
+    .s-card { background: #1f2236; border: 1px solid #343958; color: var(--ink); box-shadow: 0 10px 40px rgba(0, 0, 0, .55); }
+    .s-card.dragging { box-shadow: 0 30px 70px rgba(0, 0, 0, .7), 0 0 0 2px var(--accent); }
+    .s-card strong, .placed-card strong { color: var(--accent-dark); }
+    .placed-card { background: #1f2236; border-left-color: var(--ok); box-shadow: var(--shadow-s); }
+    .half-z .placed-card { border-left-color: var(--pink); }
+    .placed-card span { color: var(--ink-2); }
+    .placed-card.ok, .half-z .placed-card.ok { border-left-color: var(--ok); background: #14291f; }
+    .placed-card.bad, .half-z .placed-card.bad { border-left-color: var(--bad); background: #2e171c; }
+    .sorter-done { background: #1f2236; border: 1px solid #343958; color: var(--ink); }
+    .sorter-done button { background: #2a2e48; color: #fff; border-color: #3c4266; }
+    .sorter-done button:hover { background: #343958; }
+
+    /* Otevřené odpovědi */
+    .open-answer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(91, 124, 255, .18); }
+    .open-answer textarea { background: #0f1019; border-color: var(--line); color: var(--ink); }
+    .open-answer textarea::placeholder { color: var(--muted); }
+    .open-answer textarea:focus { background: #0b0c13; border-color: var(--accent); box-shadow: 0 0 0 4px rgba(91, 124, 255, .2); }
+    .open-answer textarea.invalid { border-color: var(--bad); background: var(--bad-soft); }
+
+    /* Tlačítko */
+    .next-btn { background: linear-gradient(135deg, #5b7cff, #7a62ff); border-radius: 14px; font-weight: 800; box-shadow: 0 6px 20px rgba(91, 124, 255, .4); }
+    .next-btn:hover:not(:disabled) { background: linear-gradient(135deg, #6c8aff, #8a72ff); box-shadow: 0 8px 26px rgba(91, 124, 255, .55); }
+    .next-btn[data-mode="next"] { background: var(--ok); color: #06140d; box-shadow: 0 6px 20px rgba(47, 213, 150, .35); }
+    .next-btn[data-mode="next"]:hover:not(:disabled) { background: #4ae2a8; }
+    .next-btn[data-mode="retry"] { background: var(--bad); box-shadow: 0 6px 20px rgba(255, 101, 120, .35); }
+    .next-btn[data-mode="retry"]:hover:not(:disabled) { background: #ff7f8f; }
+
+    ::selection { background: rgba(91, 124, 255, .45); }
+
+    /* Kroky 1–4 u sebe vlevo, bez názvů */
+    .topbar-inner { justify-content: space-between; gap: 12px; }
+    .steps { flex: none; display: flex; gap: 10px; margin-right: auto; }
+    .step { padding: 4px 0 10px; justify-content: center; }
+    .step .label { display: none; }
+    .step .dot { width: 32px; height: 32px; font-size: 14px; }
+
+    /* =====================================================
+       Rozestupy – standardní 8px systém
+       4 · 8 · 12 · 16 · 24 · 32 · 40 · 48 · 64
+       ===================================================== */
+    :root { --gutter: clamp(16px, 4vw, 32px); }
+
+    /* horní lišta */
+    .topbar-inner { padding: 12px var(--gutter); gap: 16px; }
+    .steps { gap: 12px; }
+    .step { padding: 4px 0 12px; }
+    .step::before, .step::after { height: 4px; }
+    .step .dot { width: 32px; height: 32px; }
+    .next-btn { min-height: 44px; padding: 0 24px; margin-left: 0; }
+
+    /* obsah stránky */
+    .stage { padding: clamp(24px, 4vw, 40px) var(--gutter) 64px; }
+    .slide-head { margin-bottom: clamp(20px, 3vw, 32px); }
+    .kicker { margin-bottom: 12px; padding: 4px 12px; }
+    h1 { margin-bottom: 12px; }
+
+    /* karty */
+    .tasks, .timeline { gap: 12px; }
+    .task { padding: 16px 20px; gap: 16px; }
+    .timeline-card { padding: 12px 16px; gap: 16px; }
+
+    /* třídění */
+    .sorter-half { padding: 56px 16px 270px; }
+    .sorter.finished .sorter-half { padding-bottom: 152px; }
+    .sorter-count { top: 16px; }
+    .s-card { bottom: 24px; padding: 20px 24px; }
+    .placed-card { padding: 12px 16px; }
+    .sorter-done { padding: 16px 24px; }
+
+    /* otevřené odpovědi */
+    .open-answers { gap: clamp(16px, 2.4vw, 24px); }
+    .open-answer { padding: clamp(16px, 2.4vw, 24px); }
+    .open-answer h2 { margin-bottom: 8px; }
+    .open-answer p { margin-bottom: 16px; }
+    .open-answer textarea { padding: 12px 16px; }
+
+    /* mobil – kompaktnější, ale pořád na 4/8px mřížce, okraj 16px */
+    @media (max-width: 640px) {
+      .topbar-inner {
+        padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+        padding-top: calc(8px + env(safe-area-inset-top));
+        gap: 12px;
+      }
+      .steps { gap: 8px; }
+      .step { padding: 2px 0 8px; }
+      .step .dot { width: 28px; height: 28px; font-size: 13px; }
+      .next-btn { min-height: 40px; padding: 0 16px; }
+
+      .stage {
+        padding: 16px max(16px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      }
+      .slide-head { margin-bottom: 12px; }
+
+      .tasks, .timeline { gap: 8px; }
+      .task { padding: 12px; gap: 8px 12px; }
+      .timeline-card { padding: 8px 12px; gap: 12px; }
+
+      .sorter { height: calc(100dvh - 152px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+      .sorter-half { padding: 48px 8px 190px; }
+      .sorter.finished .sorter-half { padding-bottom: 130px; }
+      .sorter-count { top: 12px; }
+      .s-card { bottom: 12px; padding: 16px; }
+      .placed-card { padding: 8px 12px; }
+      .sorter-done { bottom: 12px; padding: 12px 16px; }
+
+      .open-answers { gap: 12px; }
+      .open-answer { padding: 16px; }
+      .open-answer p { margin-bottom: 12px; }
+      .open-answer textarea { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <nav class="topbar" aria-label="Postup úkoly">
+    <div class="topbar-inner">
+      <ol class="steps" id="steps">
+        <li><button class="step" type="button" data-go="0" title="Chronologie" aria-label="1. Chronologie"><span class="dot">1</span><span class="label">Chronologie</span></button></li>
+        <li><button class="step" type="button" data-go="1" title="Orientace v textu" aria-label="2. Orientace v textu"><span class="dot">2</span><span class="label">Orientace v textu</span></button></li>
+        <li><button class="step" type="button" data-go="2" title="Okolnosti" aria-label="3. Okolnosti"><span class="dot">3</span><span class="label">Okolnosti</span></button></li>
+        <li><button class="step" type="button" data-go="3" title="Otevřené odpovědi" aria-label="4. Otevřené odpovědi"><span class="dot">4</span><span class="label">Otevřené odpovědi</span></button></li>
+      </ol>
+      <button class="next-btn" id="nextPage" type="button" data-mode="check">Zkontrolovat</button>
+    </div>
+  </nav>
+
+  <div class="stage">
+
+    <!-- ÚKOL 1: Chronologie -->
+    <main class="slide" id="chronologySlide" data-index="0">
+      <header class="slide-head">
+        <p class="kicker">Úkol 1</p>
+        <h1>Chronologie skutku</h1>
+        <p class="instructions">Přetáhni karty do správného pořadí <strong>1–6</strong>. Můžeš použít i šipky vpravo.</p>
+      </header>
+
+      <section class="timeline" id="timeline" aria-label="Chronologie skutku">
+        <article class="timeline-card" draggable="true" data-step="5">
+          <div class="number">?</div>
+          <p>Skupina po muži pod dalšími hrozbami požaduje doplatek dvou milionů korun.</p>
+          <div class="card-tools"><button class="move-button move-up" type="button" aria-label="Posunout kartu nahoru">▲</button><button class="move-button move-down" type="button" aria-label="Posunout kartu dolů">▼</button></div>
+        </article>
+        <article class="timeline-card" draggable="true" data-step="4">
+          <div class="number">?</div>
+          <p>Poškozený je v doprovodu obžalovaného donucen vybrat u bankomatu přes 100 000 Kč.</p>
+          <div class="card-tools"><button class="move-button move-up" type="button" aria-label="Posunout kartu nahoru">▲</button><button class="move-button move-down" type="button" aria-label="Posunout kartu dolů">▼</button></div>
+        </article>
+        <article class="timeline-card" draggable="true" data-step="2">
+          <div class="number">?</div>
+          <p>Muž přijede do bytu pomoci se stěhováním věcí.</p>
+          <div class="card-tools"><button class="move-button move-up" type="button" aria-label="Posunout kartu nahoru">▲</button><button class="move-button move-down" type="button" aria-label="Posunout kartu dolů">▼</button></div>
+        </article>
+        <article class="timeline-card" draggable="true" data-step="6">
+          <div class="number">?</div>
+          <p>Policie skupinu zadrží při přebírání prvního milionu korun.</p>
+          <div class="card-tools"><button class="move-button move-up" type="button" aria-label="Posunout kartu nahoru">▲</button><button class="move-button move-down" type="button" aria-label="Posunout kartu dolů">▼</button></div>
+        </article>
+        <article class="timeline-card" draggable="true" data-step="1">
+          <div class="number">?</div>
+          <p>Partnerka poškozeného vyláká do bytu pod záminkou, že se rozešla a potřebuje pomoc.</p>
+          <div class="card-tools"><button class="move-button move-up" type="button" aria-label="Posunout kartu nahoru">▲</button><button class="move-button move-down" type="button" aria-label="Posunout kartu dolů">▼</button></div>
+        </article>
+        <article class="timeline-card" draggable="true" data-step="3">
+          <div class="number">?</div>
+          <p>Oběť je v bytě fyzicky napadena a pod výhrůžkami donucena vydat telefon s přístupovými kódy.</p>
+          <div class="card-tools"><button class="move-button move-up" type="button" aria-label="Posunout kartu nahoru">▲</button><button class="move-button move-down" type="button" aria-label="Posunout kartu dolů">▼</button></div>
+        </article>
+      </section>
+    </main>
+
+    <!-- ÚKOL 2: Orientace v textu -->
+    <main class="slide" id="orientationSlide" data-index="1" hidden>
+      <header class="slide-head">
+        <p class="kicker">Úkol 2</p>
+        <h1>Orientace v textu</h1>
+        <p class="instructions">Rozhodni o každém tvrzení: <strong>pravdivé</strong>, nebo <strong>se v článku nedozvídáme</strong>.</p>
+      </header>
+
+      <section class="tasks" aria-label="Tvrzení k rozhodnutí">
+        <article class="task" data-task="1" data-correct="nedozvidame"><div class="number">1</div><p>Rapper Hard Rico byl u soudu shledán vinným z napadení a vydírání.</p><div class="answers" role="group" aria-label="Tvrzení 1"><button class="answer" type="button" data-answer="pravda">Pravda</button><button class="answer" type="button" data-answer="nedozvidame">Nedozvídáme se</button></div></article>
+        <article class="task" data-task="2" data-correct="pravda"><div class="number">2</div><p>Poškozený muž byl k výběru peněz donucen u bankomatu.</p><div class="answers" role="group" aria-label="Tvrzení 2"><button class="answer" type="button" data-answer="pravda">Pravda</button><button class="answer" type="button" data-answer="nedozvidame">Nedozvídáme se</button></div></article>
+        <article class="task" data-task="3" data-correct="nedozvidame"><div class="number">3</div><p>Skupina od poškozeného nakonec získala celé dva miliony korun.</p><div class="answers" role="group" aria-label="Tvrzení 3"><button class="answer" type="button" data-answer="pravda">Pravda</button><button class="answer" type="button" data-answer="nedozvidame">Nedozvídáme se</button></div></article>
+        <article class="task" data-task="4" data-correct="nedozvidame"><div class="number">4</div><p>Všech pět obžalovaných se u soudu k činu přiznalo.</p><div class="answers" role="group" aria-label="Tvrzení 4"><button class="answer" type="button" data-answer="pravda">Pravda</button><button class="answer" type="button" data-answer="nedozvidame">Nedozvídáme se</button></div></article>
+        <article class="task" data-task="5" data-correct="pravda"><div class="number">5</div><p>Pešta byl podle soudu organizátorem celé trestné činnosti.</p><div class="answers" role="group" aria-label="Tvrzení 5"><button class="answer" type="button" data-answer="pravda">Pravda</button><button class="answer" type="button" data-answer="nedozvidame">Nedozvídáme se</button></div></article>
+      </section>
+    </main>
+
+    <!-- ÚKOL 3: Okolnosti -->
+    <main class="slide" id="circumstancesSlide" data-index="2" hidden>
+      <header class="slide-head">
+        <p class="kicker">Úkol 3</p>
+        <h1>Polehčující, nebo přitěžující okolnost?</h1>
+        <p class="instructions">Uprostřed se objeví karta. Přetáhni ji na <strong>levou</strong> stranu, pokud je okolnost <strong>polehčující (P)</strong>, nebo na <strong>pravou</strong>, pokud je <strong>přitěžující (Z)</strong>.</p>
+      </header>
+
+      <section class="sorter" id="sorter" aria-label="Třídění okolností">
+        <div class="sorter-half half-p" data-zone="P" role="button" tabindex="0" aria-label="Polehčující (P)">
+          <div class="half-label"><b>P</b><span>polehčující</span></div>
+          <div class="placed" id="placedP"></div>
+        </div>
+        <div class="sorter-half half-z" data-zone="Z" role="button" tabindex="0" aria-label="Přitěžující (Z)">
+          <div class="half-label"><b>Z</b><span>přitěžující</span></div>
+          <div class="placed" id="placedZ"></div>
+        </div>
+        <div class="sorter-count" id="sorterCount" aria-live="polite">1 / 8</div>
+        <div class="sorter-done" id="sorterDone" hidden>
+          <h2>Hotovo</h2>
+          <p>Všechny karty jsou roztříděné. Teď je zkontroluj.</p>
+        </div>
+      </section>
+    </main>
+
+    <!-- ÚKOL 4: Otevřené odpovědi -->
+    <main class="slide" id="openAnswersSlide" data-index="3" hidden>
+      <header class="slide-head">
+        <p class="kicker">Úkol 4</p>
+        <h1>Otevřené odpovědi</h1>
+        <p class="instructions">Zapiš vlastní argumentaci. Text se <strong>uloží automaticky</strong> v tomto zařízení.</p>
+      </header>
+
+      <section class="open-answers" aria-label="Otevřené otázky">
+        <article class="open-answer">
+          <h2>Otázka 1</h2>
+          <p>Soud uložil Peštovi peněžitý trest mimo jiné proto, že měl ze zločinu nepřímý majetkový prospěch — těžil ze své popularity na sociálních sítích a ve vazbě prodával oblečení se svou značkou. Je spravedlivé, když popularita a výdělek pachatele zvyšují jeho trest? Kde je hranice mezi trestem za čin a trestem za životní styl?</p>
+          <textarea id="openAnswer1" placeholder="Napiš svou odpověď…" aria-label="Odpověď na otázku 1"></textarea>
+        </article>
+
+        <article class="open-answer">
+          <h2>Otázka 2</h2>
+          <p>Soud kvůli zájmu veřejnosti vydával do jednací síně vstupenky. Jaká rizika a jaké přínosy má zájem veřejnosti o trestní proces známé osobnosti, a koho chrání či ohrožuje otevřenost procesu?</p>
+          <textarea id="openAnswer2" placeholder="Napiš svou odpověď…" aria-label="Odpověď na otázku 2"></textarea>
+        </article>
+
+        <article class="open-answer">
+          <h2>Otázka 3</h2>
+          <p>Pešta u soudu řekl, že se ve vazbě „pochopil, o čem život je“ a že o něj stojí rodina. Jaký vztah vidíš mezi lítostí vyjádřenou v procesu a recidivou? Pešta měl i dřívější odsouzení a chystaný proces kvůli podvodu.</p>
+          <textarea id="openAnswer3" placeholder="Napiš svou odpověď…" aria-label="Odpověď na otázku 3"></textarea>
+        </article>
+
+        <article class="open-answer">
+          <h2>Otázka 4</h2>
+          <p>Červeňáková poškozeného do bytu vylákala, ale nakonec dostala podmínku. Byl trest přiměřený její roli v činu? Zkus obhájit i opačný názor.</p>
+          <textarea id="openAnswer4" placeholder="Napiš svou odpověď…" aria-label="Odpověď na otázku 4"></textarea>
+        </article>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const store = {
+      get(key, fallback) { try { const v = localStorage.getItem(key); return v === null ? fallback : v; } catch { return fallback; } },
+      set(key, value) { try { localStorage.setItem(key, value); } catch {} }
+    };
+
+    /* FLIP animace – plynulé přeskupení prvků */
+    function flip(elements, mutate) {
+      const first = new Map(elements.map((el) => [el, el.getBoundingClientRect()]));
+      mutate();
+      if (reduceMotion) return;
+      elements.forEach((el) => {
+        const a = first.get(el);
+        const b = el.getBoundingClientRect();
+        const dx = a.left - b.left;
+        const dy = a.top - b.top;
+        if (!dx && !dy) return;
+        el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }],
+          { duration: 420, easing: "cubic-bezier(.22,.8,.24,1)" });
+      });
+    }
+
+    /* ---------- Navigace ---------- */
+    const slides = [...document.querySelectorAll(".slide")];
+    const stepButtons = [...document.querySelectorAll(".step")];
+    const nextPage = document.getElementById("nextPage");
+    let current = 0;
+    let transitioning = false;
+
+    let checkMode = "check"; // check | next | retry
+
+    function isReady() {
+      if (current === 1) return tasks.every((t) => t.querySelector(".answer.selected"));
+      if (current === 2) return !busy && queue.length === 0 && sortResults.length === circumstanceData.length;
+      return true;
+    }
+
+    function clearAllMarks() {
+      document.querySelectorAll(".timeline-card").forEach((c) => c.classList.remove("correct", "incorrect"));
+      document.querySelectorAll(".task").forEach((t) => t.classList.remove("correct", "incorrect"));
+      document.querySelectorAll(".placed-card").forEach((c) => c.classList.remove("ok", "bad"));
+      document.querySelectorAll(".open-answer textarea").forEach((f) => f.classList.remove("invalid"));
+    }
+
+    // uživatel něco změnil -> zpět na „Zkontrolovat“
+    function resetCheck() {
+      checkMode = "check";
+      clearAllMarks();
+      updateNav();
+    }
+
+    function updateNav() {
+      stepButtons.forEach((btn, i) => {
+        btn.classList.toggle("active", i === current);
+        btn.classList.toggle("done", i < current);
+        btn.setAttribute("aria-current", i === current ? "step" : "false");
+      });
+      const last = current === slides.length - 1;
+      let label, disabled = false;
+      if (checkMode === "next") { label = last ? "Hotovo ✓" : "Další →"; disabled = last; }
+      else if (checkMode === "retry") { label = "Znovu ↻"; }
+      else { label = "Zkontrolovat"; disabled = !isReady(); }
+      nextPage.textContent = label;
+      nextPage.disabled = disabled;
+      nextPage.dataset.mode = checkMode;
+    }
+
+    function runCheck() {
+      clearAllMarks();
+      let ok = true;
+      if (current === 0) {
+        getCards().forEach((c, i) => {
+          const good = Number(c.dataset.step) === i + 1;
+          c.classList.add(good ? "correct" : "incorrect");
+          if (!good) ok = false;
+        });
+      } else if (current === 1) {
+        tasks.forEach((t) => {
+          const sel = t.querySelector(".answer.selected");
+          const good = !!sel && sel.dataset.answer === t.dataset.correct;
+          t.classList.add(good ? "correct" : "incorrect");
+          if (!good) ok = false;
+        });
+      } else if (current === 2) {
+        sortResults.forEach((r) => {
+          const good = r.chosen === r.zone;
+          r.chip.classList.add(good ? "ok" : "bad");
+          if (!good) ok = false;
+        });
+      } else {
+        document.querySelectorAll(".open-answer textarea").forEach((f) => {
+          if (!f.value.trim()) { f.classList.add("invalid"); ok = false; }
+        });
+      }
+      checkMode = ok ? "next" : "retry";
+      updateNav();
+    }
+
+    function retry() {
+      if (current === 1) {
+        // špatné odpovědi se smažou, správné zůstanou
+        tasks.forEach((t) => {
+          if (!t.classList.contains("incorrect")) return;
+          t.querySelectorAll(".answer").forEach((b) => { b.classList.remove("selected"); b.setAttribute("aria-pressed", "false"); });
+          t.classList.remove("answered");
+        });
+        saveAnswers();
+      } else if (current === 2) {
+        startSorter();
+      }
+      const firstEmpty = current === 3 ? document.querySelector(".open-answer textarea.invalid") : null;
+      clearAllMarks();
+      checkMode = "check";
+      updateNav();
+      if (firstEmpty) firstEmpty.focus();
+    }
+
+    function goTo(next) {
+      if (next === current || next < 0 || next >= slides.length || transitioning) return;
+      transitioning = true;
+      const from = slides[current];
+      const to = slides[next];
+
+      const finish = () => {
+        from.hidden = true;
+        from.classList.remove("leave");
+        current = next;
+        checkMode = "check";
+        clearAllMarks();
+        to.hidden = false;
+        to.classList.add("enter");
+        updateNav();
+        window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+        setTimeout(() => { to.classList.remove("enter"); transitioning = false; }, reduceMotion ? 0 : 560);
+      };
+
+      if (reduceMotion) { finish(); return; }
+      from.classList.add("leave");
+      setTimeout(finish, 220);
+    }
+
+    nextPage.addEventListener("click", () => {
+      if (checkMode === "check") runCheck();
+      else if (checkMode === "retry") retry();
+      else goTo(current + 1);
+    });
+    stepButtons.forEach((btn) => btn.addEventListener("click", () => goTo(Number(btn.dataset.go))));
+
+    /* ---------- Úkol 1 – Chronologie ---------- */
+    const timeline = document.getElementById("timeline");
+    let draggedCard = null;
+    const getCards = () => [...timeline.querySelectorAll(".timeline-card")];
+
+    function updateCardNumbers() {
+      const cards = getCards();
+      cards.forEach((card, i) => {
+        card.querySelector(".number").textContent = i + 1;
+        card.querySelector(".move-up").disabled = i === 0;
+        card.querySelector(".move-down").disabled = i === cards.length - 1;
+      });
+    }
+
+    function shuffleChronology() {
+      const order = [...getCards()];
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      if (order.every((c, i) => Number(c.dataset.step) === i + 1)) order.reverse();
+      order.forEach((c) => timeline.appendChild(c));
+      updateCardNumbers();
+    }
+
+    getCards().forEach((card) => {
+      card.addEventListener("dragstart", (e) => {
+        draggedCard = card;
+        card.classList.add("dragging");
+        if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", ""); }
+      });
+      card.addEventListener("dragend", () => {
+        card.classList.remove("dragging");
+        getCards().forEach((c) => c.classList.remove("drag-over"));
+        draggedCard = null;
+        updateCardNumbers();
+      });
+      card.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        if (draggedCard && draggedCard !== card) card.classList.add("drag-over");
+      });
+      card.addEventListener("dragleave", () => card.classList.remove("drag-over"));
+      card.addEventListener("drop", (e) => {
+        e.preventDefault();
+        if (!draggedCard || draggedCard === card) return;
+        const cards = getCards();
+        const from = cards.indexOf(draggedCard);
+        const to = cards.indexOf(card);
+        flip(cards, () => { if (from < to) card.after(draggedCard); else card.before(draggedCard); });
+        card.classList.remove("drag-over");
+        updateCardNumbers();
+        resetCheck();
+      });
+      card.querySelector(".move-up").addEventListener("click", () => {
+        const prev = card.previousElementSibling;
+        if (!prev) return;
+        flip(getCards(), () => timeline.insertBefore(card, prev));
+        updateCardNumbers();
+        resetCheck();
+      });
+      card.querySelector(".move-down").addEventListener("click", () => {
+        const next = card.nextElementSibling;
+        if (!next) return;
+        flip(getCards(), () => timeline.insertBefore(next, card));
+        updateCardNumbers();
+        resetCheck();
+      });
+    });
+
+    /* ---------- Úkol 2 – Orientace v textu ---------- */
+    const storageKey = "ukol1-odpovedi";
+    const tasks = [...document.querySelectorAll(".task")];
+    const answerButtons = [...document.querySelectorAll(".answer")];
+
+    function saveAnswers() {
+      const saved = {};
+      tasks.forEach((t) => {
+        const sel = t.querySelector(".answer.selected");
+        if (sel) saved[t.dataset.task] = sel.dataset.answer;
+      });
+      store.set(storageKey, JSON.stringify(saved));
+    }
+
+    function selectButton(task, button, shouldSave = true) {
+      task.querySelectorAll(".answer").forEach((item) => {
+        item.classList.remove("selected");
+        item.setAttribute("aria-pressed", "false");
+      });
+      button.classList.add("selected");
+      button.setAttribute("aria-pressed", "true");
+      task.classList.add("answered");
+      if (shouldSave) { saveAnswers(); resetCheck(); }
+    }
+
+    try {
+      const saved = JSON.parse(store.get(storageKey, "{}"));
+      tasks.forEach((task) => {
+        const a = saved[task.dataset.task];
+        const btn = a && task.querySelector(`[data-answer="${a}"]`);
+        if (btn) selectButton(task, btn, false);
+      });
+    } catch {}
+
+    answerButtons.forEach((button) => {
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => selectButton(button.closest(".task"), button));
+    });
+
+    /* ---------- Úkol 3 – Okolnosti (karta + přetažení) ---------- */
+    const circumstanceData = [
+      { person: "Enrico Pešta", text: "organizátor celé trestné činnosti", zone: "Z" },
+      { person: "Enrico Pešta", text: "z činu vydělal i nepřímo: díky popularitě na sítích prodával oblečení se svou značkou", zone: "Z" },
+      { person: "Enrico Pešta", text: "prohlášení viny / přiznání", zone: "P" },
+      { person: "Enrico Pešta", text: "rodina, lítost, mladý věk – argumentace obhajoby", zone: "P" },
+      { person: "Miroslav Cihi", text: "pestrá trestní minulost (10 záznamů), agresivita, čin v podmínce", zone: "Z" },
+      { person: "Karel Meca", text: "pestrá trestní minulost, agresivita", zone: "Z" },
+      { person: "Laura Červeňáková", text: "pouhé napomáhání ke činu, dosavadní netrestanost", zone: "P" },
+      { person: "Laura Červeňáková", text: "vylákání poškozeného do bytu", zone: "Z" }
+    ];
+
+    const sorter = document.getElementById("sorter");
+    const sorterCount = document.getElementById("sorterCount");
+    const sorterDone = document.getElementById("sorterDone");
+    const halves = { P: sorter.querySelector(".half-p"), Z: sorter.querySelector(".half-z") };
+    const placedLists = { P: document.getElementById("placedP"), Z: document.getElementById("placedZ") };
+    let queue = [];
+    let sortedCount = 0;
+    let activeCard = null;
+    let busy = false;
+    const sortResults = [];
+
+    function shuffled(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function setHot(zone) {
+      halves.P.classList.toggle("hot", zone === "P");
+      halves.Z.classList.toggle("hot", zone === "Z");
+    }
+
+    function updateSorterCount() {
+      sorterCount.textContent = `${Math.min(sortedCount + 1, circumstanceData.length)} / ${circumstanceData.length}`;
+    }
+
+    function showNextCard() {
+      busy = false;
+      setHot(null);
+      if (!queue.length) {
+        activeCard = null;
+        sorterCount.textContent = `${circumstanceData.length} / ${circumstanceData.length}`;
+        sorter.classList.add("finished");
+        sorterDone.hidden = false;
+        updateNav();
+        return;
+      }
+      const data = queue[0];
+      const card = document.createElement("article");
+      card.className = "s-card";
+      card.tabIndex = 0;
+      card.setAttribute("role", "group");
+      card.innerHTML = `<strong></strong><span></span>`;
+      card.querySelector("strong").textContent = data.person;
+      card.querySelector("span").textContent = data.text;
+      sorter.appendChild(card);
+      activeCard = card;
+      updateSorterCount();
+      attachDrag(card);
+    }
+
+    function sortCard(zone) {
+      if (!activeCard || busy) return;
+      busy = true;
+      const card = activeCard;
+      const data = queue.shift();
+      sortedCount++;
+      setHot(zone);
+
+      // kartu "usadíme" do zvolené půlky
+      const from = card.getBoundingClientRect();
+      const chip = document.createElement("div");
+      chip.className = "placed-card";
+      chip.innerHTML = "<strong></strong><span></span>";
+      chip.querySelector("strong").textContent = data.person;
+      chip.querySelector("span").textContent = data.text;
+      placedLists[zone].appendChild(chip);
+      sortResults.push({ ...data, chosen: zone, chip });
+      const to = chip.getBoundingClientRect();
+      card.remove();
+
+      if (!reduceMotion) {
+        chip.animate([
+          {
+            transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})`,
+            boxShadow: "0 18px 44px rgba(20,33,58,.22)"
+          },
+          { transform: "none", boxShadow: "0 1px 2px rgba(20,33,58,.05), 0 2px 8px rgba(20,33,58,.04)" }
+        ], { duration: 520, easing: "cubic-bezier(.22,.8,.24,1)" });
+      }
+      setTimeout(showNextCard, reduceMotion ? 0 : 260);
+    }
+
+    function attachDrag(card) {
+      let startX = 0, startY = 0, dragging = false;
+      const threshold = () => sorter.clientWidth * 0.2;
+
+      card.addEventListener("pointerdown", (e) => {
+        if (busy) return;
+        dragging = true;
+        startX = e.clientX; startY = e.clientY;
+        card.setPointerCapture(e.pointerId);
+        card.style.animation = "none";
+        card.classList.add("dragging");
+      });
+
+      card.addEventListener("pointermove", (e) => {
+        if (!dragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+        card.style.setProperty("--x", `${dx}px`);
+        card.style.setProperty("--y", `${dy}px`);
+        card.style.setProperty("--r", `${Math.max(-14, Math.min(14, dx / 22))}deg`);
+        setHot(Math.abs(dx) > 40 ? (dx < 0 ? "P" : "Z") : null);
+      });
+
+      const end = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        card.classList.remove("dragging");
+        const dx = e.clientX - startX;
+        if (Math.abs(dx) > threshold()) {
+          sortCard(dx < 0 ? "P" : "Z");
+        } else {
+          setHot(null);
+          card.style.setProperty("--x", "0px");
+          card.style.setProperty("--y", "0px");
+          card.style.setProperty("--r", "0deg");
+        }
+      };
+      card.addEventListener("pointerup", end);
+      card.addEventListener("pointercancel", end);
+    }
+
+    // klepnutí na půlku = přiřazení (pro klávesnici a snadné ovládání)
+    Object.entries(halves).forEach(([zone, el]) => {
+      el.addEventListener("click", () => sortCard(zone));
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sortCard(zone); }
+      });
+    });
+
+    // šipky na klávesnici
+    document.addEventListener("keydown", (e) => {
+      if (slides[current].id !== "circumstancesSlide") return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); sortCard("P"); }
+      if (e.key === "ArrowRight") { e.preventDefault(); sortCard("Z"); }
+    });
+
+    function startSorter() {
+      sorter.querySelectorAll(".s-card").forEach((c) => c.remove());
+      placedLists.P.innerHTML = "";
+      placedLists.Z.innerHTML = "";
+      sorter.classList.remove("finished");
+      queue = shuffled(circumstanceData);
+      sortedCount = 0;
+      sortResults.length = 0;
+      sorterDone.hidden = true;
+      showNextCard();
+      checkMode = "check";
+      updateNav();
+    }
+
+    startSorter();
+
+    /* ---------- Úkol 4 – Otevřené odpovědi ---------- */
+    const openAnswerFields = [1, 2, 3, 4].map((n) => document.getElementById(`openAnswer${n}`));
+    const openAnswersStorageKey = "ukol4-otevrene-odpovedi";
+
+    try {
+      const saved = JSON.parse(store.get(openAnswersStorageKey, "[]"));
+      openAnswerFields.forEach((f, i) => { if (typeof saved[i] === "string") f.value = saved[i]; });
+    } catch {}
+
+    openAnswerFields.forEach((f) => f.addEventListener("input", () => {
+      resetCheck();
+      store.set(openAnswersStorageKey, JSON.stringify(openAnswerFields.map((x) => x.value)));
+    }));
+
+    /* ---------- Start ---------- */
+    slides[0].classList.add("enter");
+    setTimeout(() => slides[0].classList.remove("enter"), 600);
+    shuffleChronology();
+    updateNav();
+  </script>
+</body>
+</html>
